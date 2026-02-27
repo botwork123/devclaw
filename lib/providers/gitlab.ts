@@ -511,37 +511,29 @@ export class GitLabProvider implements IssueProvider {
     file: { filename: string; buffer: Buffer; mimeType: string },
   ): Promise<string | null> {
     try {
-      // Get project info and auth token
+      // Get project info first so we can build a full web URL from upload response.
       const projectRaw = await this.glab(["api", "projects/:id", "--method", "GET"]);
       const project = JSON.parse(projectRaw);
-      const projectId: number = project.id;
       const webUrl: string = project.web_url;
 
-      const tokenRaw = await this.runCommand(
-        ["glab", "config", "get", "token"],
-        { timeoutMs: 10_000, cwd: this.repoPath },
-      );
-      const token = tokenRaw.stdout.trim();
-      if (!token) return null;
-
-      // Write to temp file for curl multipart upload
+      // Write to temp file for multipart upload.
+      // Use a sanitized filename to avoid path traversal/path weirdness.
       const os = await import("node:os");
       const fs = await import("node:fs/promises");
       const path = await import("node:path");
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "devclaw-upload-"));
-      const tmpFile = path.join(tmpDir, file.filename);
+      const safeFilename = file.filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const tmpFile = path.join(tmpDir, safeFilename);
       await fs.writeFile(tmpFile, file.buffer);
 
       try {
-        const apiBase = webUrl.replace(/\/[^/]+\/[^/]+\/?$/, "");
-        const result = await this.runCommand(
-          ["curl", "--silent", "--fail", "--show-error",
-            "--header", `PRIVATE-TOKEN: ${token}`,
-            "--form", `file=@${tmpFile}`,
-            `${apiBase}/api/v4/projects/${projectId}/uploads`],
-          { timeoutMs: 30_000, cwd: this.repoPath },
-        );
-        const parsed = JSON.parse(result.stdout);
+        // Use glab auth/session instead of fetching and passing token in argv.
+        const raw = await this.glab([
+          "api", "projects/:id/uploads",
+          "--method", "POST",
+          "--field", `file=@${tmpFile}`,
+        ]);
+        const parsed = JSON.parse(raw);
         if (parsed.full_path) return `${webUrl}${parsed.full_path}`;
         if (parsed.url) return `${webUrl}${parsed.url}`;
         return null;

@@ -4,13 +4,13 @@ DevClaw is an OpenClaw plugin for multi-project dev/qa pipeline orchestration wi
 
 ## Project Structure
 
-- `index.ts` — Plugin entry point, registers all tools/CLI/services
-- `lib/run-command.ts` — Safe command execution wrapper (initialized in `register()`)
-- `lib/dispatch.ts` — Task dispatch logic (session spawn/reuse, gateway RPC)
+- `index.ts` — Plugin entry point, registers tools/CLI/services/hooks
+- `lib/context.ts` — DI context; exposes injected `runCommand` + runtime/config/logger
+- `lib/dispatch/` — Dispatch/session/notify/message/attachment hooks
 - `lib/providers/` — GitHub and GitLab issue providers (via `gh`/`glab` CLI)
 - `lib/services/` — Heartbeat, tick (queue scan), pipeline (completion rules)
 - `lib/setup/` — Agent creation, model fetching, LLM-powered model selection
-- `lib/tools/` — All registered tools (task_start, work_finish, task_create, etc.)
+- `lib/tools/` — Registered tools (task_start, work_finish, task_create, etc.)
 
 ## Coding Style
 
@@ -22,7 +22,8 @@ DevClaw is an OpenClaw plugin for multi-project dev/qa pipeline orchestration wi
 
 ## Conventions
 
-- Never import `child_process` directly — the OpenClaw security scanner flags it. Use `runCommand()` from `lib/run-command.ts`, which wraps `api.runtime.system.runCommandWithTimeout`.
+- Never import `child_process` directly — the OpenClaw security scanner flags it.
+- Use injected `runCommand` from `PluginContext` (`lib/context.ts`), which wraps `api.runtime.system.runCommandWithTimeout`.
 - Functions that call `runCommand()` must be async.
 
 ## Testing Changes
@@ -37,4 +38,4 @@ Wait 3 seconds, then check logs:
 openclaw logs
 ```
 
-Expect: `[plugins] DevClaw plugin registered (11 tools, 1 CLI command group, 1 service)`
+Expect: `[plugins] DevClaw plugin registered (20 tools, 1 CLI command group, 1 service, 3 hooks)`

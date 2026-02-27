@@ -21,6 +21,18 @@ import { readProjects, type Project } from "../projects/index.js";
 import { createProvider } from "../providers/index.js";
 import { log as auditLog } from "../audit.js";
 
+function hasExplicitAttachIntent(text: string): boolean {
+  // Keep this strict and obvious: users must explicitly ask to attach.
+  return /(^|\s)\/(attach|task_attach)\b/i.test(text) || /\battach\s+#\d+/i.test(text);
+}
+
+function requireExplicitAttachCommand(pluginConfig: Record<string, unknown> | undefined): boolean {
+  const security = pluginConfig?.attachmentSecurity;
+  if (!security || typeof security !== "object") return true;
+  const flag = (security as { requireExplicitAttachCommand?: unknown }).requireExplicitAttachCommand;
+  return typeof flag === "boolean" ? flag : true;
+}
+
 /**
  * Resolve which project a conversation maps to.
  * Looks up the conversationId in registered projects' channels.
@@ -76,9 +88,16 @@ export function registerAttachmentHook(api: OpenClawPluginApi, ctx: PluginContex
     const attachments = extractMediaAttachments(metadata as Record<string, unknown>);
     if (attachments.length === 0) return;
 
+    const content = event.content ?? "";
+
     // Check for issue references in the message text
-    const issueIds = extractIssueReferences(event.content ?? "");
+    const issueIds = extractIssueReferences(content);
     if (issueIds.length === 0) return;
+
+    // Harden default behavior: require explicit attach intent by default.
+    if (requireExplicitAttachCommand(ctx.pluginConfig) && !hasExplicitAttachIntent(content)) {
+      return;
+    }
 
     // Resolve workspace directory
     const workspaceDir = resolveWorkspaceDir(ctx.config as unknown as Record<string, unknown>);

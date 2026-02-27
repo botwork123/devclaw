@@ -83,6 +83,19 @@ const plugin = {
           },
         },
       },
+      attachmentSecurity: {
+        type: "object",
+        description:
+          "Attachment hook hardening controls.",
+        properties: {
+          requireExplicitAttachCommand: {
+            type: "boolean",
+            default: true,
+            description:
+              "If true, media is attached to issues only when message includes explicit attach intent (e.g. /attach #123), not just passive #123.",
+          },
+        },
+      },
     },
   },
 
